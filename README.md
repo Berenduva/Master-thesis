@@ -99,9 +99,7 @@ A wrong number or order is refused with an explanation.
 
 ## Questions
 
-`questions.js` holds the 30 questions with all 3,000 model answers). The confidence score is the share of all valid runs that give the majority answer (one Gemini run on Q08 had no Yes/No at the start; based on its content it is counted as "No"). The AI is correct on 21 of 30 questions (70%): set A 10 correct + 5 incorrect, set B 11
-correct + 4 incorrect. Q14 was rephrased and re-run ("Is the maximum duration of Dutch unemployment benefit
-(werkloosheidsuitkering) 36 months?" → No, 89%, correct).
+`questions.js` holds the 30 questions with all 3,000 model answers). The confidence score is the share of all valid runs that give the majority answer (one Gemini run on Q08 had no Yes/No at the start; based on its content it is counted as "No").
 
 Check the file with:
 
@@ -127,9 +125,8 @@ starts with the majority answer, is at most two sentences and has no hedging or 
 | File | Contents |
 |---|---|
 | `participants.csv` | pid, session_id, order, status (started / resumed / finished / withdrew), time, browser, screen size |
-| `P001_events.csv` | every event with order, block, set, condition, trial, question and timing (see below) |
-| `P001_trials.csv` | one row per question (see below) |
-| `P001_responses.csv` | consent statements (only if consent is shown in the app) |
+| `P001_events.csv` | every event with order, block, set, condition, trial, question and timing |
+| `P001_trials.csv` | one row per question |
 
 **Trials** (one row per question): pid, session_id, order, block, set, condition, trial, question_id, part,
 ai_answer, ai_correct, overall_confidence (also in Base, where it was hidden), decision, appropriate (1/0),
