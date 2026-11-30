@@ -8,7 +8,7 @@
   Questionnaires, consent and debrief are in Qualtrics.
 
   Run: python server.py and open http://localhost:8000
-  URL options: ?pid=P012  ?group=2  ?debug=1 (researcher view)
+  URL options: ?pid=P012  ?order=2  ?debug=1 (researcher view)
 
   Without server.py (e.g. GitHub Pages) it still works but nothing is saved;
   there is a backup download at the end.
@@ -166,22 +166,22 @@ h1, h2.title { font-family: var(--f-display); font-weight: 600; font-size: 1.6re
 /* setup screen */
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field input[type="text"] { font: 500 1rem var(--f-mono); padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg); max-width: 220px; }
-.groups { display: grid; gap: 8px; }
-.groups label { display: grid; grid-template-columns: auto 44px minmax(0,1fr) minmax(0,1fr); gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; cursor: pointer; font-size: 0.92rem; }
-.groups label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
-.groups input { accent-color: var(--accent); width: 17px; height: 17px; margin: 0; }
-.groups .g { font: 600 0.95rem var(--f-body); white-space: nowrap; }
-.groups .head span:first-child { width: 17px; }
-.groups.simple { grid-template-columns: repeat(4, minmax(0, 120px)); }
-@media (max-width: 520px) { .groups.simple { grid-template-columns: repeat(2, minmax(0, 120px)); } }
-.groups.simple label { grid-template-columns: auto auto; justify-content: start; }
+.orders { display: grid; gap: 8px; }
+.orders label { display: grid; grid-template-columns: auto 44px minmax(0,1fr) minmax(0,1fr); gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; cursor: pointer; font-size: 0.92rem; }
+.orders label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.orders input { accent-color: var(--accent); width: 17px; height: 17px; margin: 0; }
+.orders .g { font: 600 0.95rem var(--f-body); white-space: nowrap; }
+.orders .head span:first-child { width: 17px; }
+.orders.simple { grid-template-columns: repeat(4, minmax(0, 120px)); }
+@media (max-width: 520px) { .orders.simple { grid-template-columns: repeat(2, minmax(0, 120px)); } }
+.orders.simple label { grid-template-columns: auto auto; justify-content: start; }
 .modes { display: grid; gap: 6px; }
 .modes label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; font-size: 0.92rem; }
 .modes input { accent-color: var(--accent); width: 17px; height: 17px; margin: 3px 0 0; flex: none; }
 .notice { background: var(--warn-soft); border-radius: 8px; padding: 10px 12px; font-size: 0.9rem; display: flex; flex-direction: column; gap: 8px; }
 .notice .actions { gap: 8px; }
-.groups .head { border: 0; padding: 0 12px; cursor: default; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
-@media (max-width: 520px) { .groups label { grid-template-columns: auto 40px minmax(0,1fr); } .groups label span:last-child { grid-column: 3; } }
+.orders .head { border: 0; padding: 0 12px; cursor: default; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; }
+@media (max-width: 520px) { .orders label { grid-template-columns: auto 40px minmax(0,1fr); } .orders label span:last-child { grid-column: 3; } }
 
 /* debrief */
 .wrong { display: flex; flex-direction: column; gap: 8px; padding: 0; margin: 0; list-style: none; }
@@ -354,14 +354,14 @@ function checkQuestionData() {
 // S = the participant, ctx = current position (added to every event)
 const S = {
   pid: null, session_id: null,
-  group: null,           // "1"-"4"
+  order: null,           // "1"-"4"
   online: true,
   t0: performance.now(),
   step: 0,
   shownQuestions: [],    // for the debrief
   done: { 1: [], 2: [] } // answered questions per block (only used after a resume)
 };
-const ctx = { phase: "setup", group: "", block: "", set: "", condition: "", trial: "", question_id: "", ai_correct: "", trialStart: null };
+const ctx = { phase: "setup", order: "", block: "", set: "", condition: "", trial: "", question_id: "", ai_correct: "", trialStart: null };
 
 // steps of the study, each one is a function in SCREENS
 const FLOW = [
@@ -375,7 +375,7 @@ const FLOW = [
   STUDY.showDebrief ? { id: "debrief", label: "Thank you" } : { id: "end", label: "Finished" }
 ];
 // condition + set for block 1 or 2
-const blockPlan = (block) => { const [condition, set] = GROUPS[S.group][block - 1]; return { condition, set }; };
+const blockPlan = (block) => { const [condition, set] = ORDERS[S.order][block - 1]; return { condition, set }; };
 const blockSize = (block) => ACTIVE_QUESTIONS.filter(q => q.set === blockPlan(block).set).length;
 
 // ---------- logging ----------
@@ -413,7 +413,12 @@ const Outbox = {
   // when the tab closes: send whatever is left with sendBeacon
   beaconAll() {
     if (!S.online || !navigator.sendBeacon) return;
-    flushEvents();
+    // put the last events in the queue without starting a normal send (else they arrive twice)
+    clearTimeout(eventTimer); eventTimer = null;
+    if (eventBuffer.length && S.pid) {
+      const rows = eventBuffer.splice(0).map(r => r.session_id ? r : { ...r, session_id: S.session_id });
+      this.items.push({ route: "/api/events", body: { pid: S.pid, events: rows } });
+    }
     for (const it of this.items) navigator.sendBeacon(it.route, new Blob([JSON.stringify(it.body)], { type: "application/json" }));
     this.items = [];
   }
@@ -429,7 +434,7 @@ function logEvent(event, { target = "", value = "", duration_ms = "" } = {}, urg
     session_id: S.session_id,
     client_time: new Date().toISOString(),
     t_session_ms: Math.round(t - S.t0),
-    phase: ctx.phase, group: S.group || "", block: ctx.block, set: ctx.set, condition: ctx.condition,
+    phase: ctx.phase, order: S.order || "", block: ctx.block, set: ctx.set, condition: ctx.condition,
     trial: ctx.trial, question_id: ctx.question_id, ai_correct: ctx.ai_correct,
     t_trial_ms: ctx.trialStart != null ? Math.round(t - ctx.trialStart) : "",
     event, target, value, duration_ms: duration_ms === "" ? "" : Math.round(duration_ms)
@@ -465,7 +470,7 @@ function saveResponses(rows) {
 
 function saveStatus(status) {
   flushEvents();
-  Outbox.add("/api/status", { pid: S.pid, status, session: { ...BACKUP.session, group: S.group } });
+  Outbox.add("/api/status", { pid: S.pid, status, session: { ...BACKUP.session, order: S.order } });
 }
 
 function showBanner(text) { const b = $("banner"); b.textContent = text; b.hidden = false; }
@@ -483,7 +488,7 @@ function init() {
 // register the session with the server ("new" or "resume").
 // returns null if ok, otherwise the reason it was refused (nothing is written then)
 async function startSession(pid, mode = "new", force = false) {
-  const req = { pid, group: S.group, mode, force, screen: `${screen.width}x${screen.height}` };
+  const req = { pid, order: S.order, mode, force, screen: `${screen.width}x${screen.height}` };
   let data = null;
   try {
     const res = await fetch("/api/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(req) });
@@ -503,7 +508,7 @@ async function startSession(pid, mode = "new", force = false) {
     S.online = false;
     Object.assign(S, { pid: pid || "LOCAL-" + Math.random().toString(36).slice(2, 7).toUpperCase(),
       session_id: new Date().toISOString() });
-    BACKUP.session = { pid: S.pid, group: S.group, offline: true };
+    BACKUP.session = { pid: S.pid, order: S.order, offline: true };
     if (STUDY.beta) {
       showBanner("Beta preview — nothing is saved. The researcher view on the right shows what would be recorded.");
       $("banner").classList.add("info");
@@ -512,8 +517,8 @@ async function startSession(pid, mode = "new", force = false) {
     }
   }
   logEvent("session_start", { target: navigator.userAgent }, true);
-  logEvent("group_assigned", { target: S.group,
-    value: GROUPS[S.group].map(([c, s], k) => `block${k + 1}:${c === "confidence" ? "Conf" : "Base"}-${s}`).join(" ") }, true);
+  logEvent("order_assigned", { target: S.order,
+    value: ORDERS[S.order].map(([c, s], k) => `block${k + 1}:${c === "confidence" ? "Conf" : "Base"}-${s}`).join(" ") }, true);
   if (mode === "resume") {
     logEvent("session_resumed", { target: "part2",
       value: [1, 2].map(b => `block${b} done ${S.done[b].length}/${blockSize(b)}: ${S.done[b].join(" ")}`).join(" | ") }, true);
@@ -554,7 +559,7 @@ const SCREENS = {
   // setup (researcher). Only shows "Order 1-4", not what they mean,
     // so participants can't learn anything from this screen.
   setup() {
-    const pre = params.get("group");
+    const pre = params.get("order") || params.get("group");
     $("screen").innerHTML = `
       <span class="label-sm">For the researcher</span>
       <h2 class="title">Session setup</h2>
@@ -565,9 +570,9 @@ const SCREENS = {
       </div>
       <div class="field">
         <span class="label-sm">Order</span>
-        <div class="groups simple" role="radiogroup" aria-label="Order">
-          ${Object.keys(GROUPS).map(g => `
-            <label><input type="radio" name="group" value="${g}" ${pre === g ? "checked" : ""}>
+        <div class="orders simple" role="radiogroup" aria-label="Order">
+          ${Object.keys(ORDERS).map(g => `
+            <label><input type="radio" name="order" value="${g}" ${pre === g ? "checked" : ""}>
               <span class="g">Order ${g}</span></label>`).join("")}
         </div>
       </div>
@@ -596,23 +601,23 @@ const SCREENS = {
     // force = start anyway when the number already exists
     const start = async (force = false) => {
       const pid = $("pid-input").value.trim();
-      const g = document.querySelector('input[name="group"]:checked');
+      const g = document.querySelector('input[name="order"]:checked');
       err.hidden = true; notice.hidden = true;
       if (!g) return showError("Choose an order (Order 1–4).");
       if (pid && !/^[A-Za-z0-9_-]{1,32}$/.test(pid)) return showError("Use only letters, numbers, - and _ in the participant number.");
       if (mode() === "resume" && !pid) return showError("To resume, enter the participant number of the session you want to continue.");
       goBtn.disabled = true;
-      S.group = g.value;
+      S.order = g.value;
       const refused = await startSession(pid, mode(), force);
       if (!refused) return mode() === "resume" ? resumeStep() : nextStep();
       goBtn.disabled = false;
       if (refused.error === "unknown_pid") return showError(`Participant number ${pid} was not found in data/participants.csv, so it cannot be resumed. Check the number.`);
-      if (refused.error === "group_mismatch") return showError(`${pid} was in Order ${refused.previous_group}, not Order ${S.group}. Choose Order ${refused.previous_group} to resume.`);
+      if (refused.error === "order_mismatch") return showError(`${pid} was in Order ${refused.previous_order}, not Order ${S.order}. Choose Order ${refused.previous_order} to resume.`);
       if (refused.error === "offline") return showError("Resuming needs the study server. Start it with “python server.py” and reload this page.");
       if (refused.error === "pid_exists") {
         const h = refused.history || { done: { 1: [], 2: [] }, statuses: [] };
         notice.innerHTML = `<span><strong>Participant number ${esc(pid)} already exists</strong>
-          (Order ${esc(h.group || "?")}; status so far: ${esc(h.statuses.join(", ") || "–")};
+          (Order ${esc(h.order || "?")}; status so far: ${esc(h.statuses.join(", ") || "–")};
           answered: Part 1 ${h.done["1"].length}, Part 2 ${h.done["2"].length}).
           To continue that session, choose “Resume at Part 2”. Otherwise use a new number.</span>
           <div class="actions"><button type="button" class="btn" id="force-new">Start a new session with ${esc(pid)} anyway</button></div>`;
@@ -916,7 +921,7 @@ function runTrial(list, i, block) {
     const rt = t - T.readyAt;
     logEvent("decision", { value: choice, duration_ms: rt }, true);
     saveTrial({
-      session_id: S.session_id, group: S.group, block, set: q.set, condition,
+      session_id: S.session_id, order: S.order, block, set: q.set, condition,
       trial: nr, question_id: q.id, part: q.part, ai_answer: q.answer, ai_correct: q.correct ? 1 : 0,
       overall_confidence: score,                       // also stored in baseline
       decision: choice,
@@ -978,7 +983,7 @@ function renderDebugInfo() {
   if (!DEBUG) return;
   $("debug-info").innerHTML = `
     <dt>Participant</dt><dd>${esc(S.pid || "–")}</dd>
-    <dt>Order</dt><dd>${S.group ? `${esc(S.group)} (${GROUPS[S.group].map(([c, s]) => `${c === "confidence" ? "Conf" : "Base"} ${s}`).join(" → ")})` : "–"}</dd>
+    <dt>Order</dt><dd>${S.order ? `${esc(S.order)} (${ORDERS[S.order].map(([c, s]) => `${c === "confidence" ? "Conf" : "Base"} ${s}`).join(" → ")})` : "–"}</dd>
     <dt>Saving data</dt><dd>${S.online ? "yes (server connected)" : "no (offline)"}</dd>
     <dt>Now</dt><dd>${esc(FLOW[S.step].id)}${ctx.trial ? ` · question ${ctx.trial} (${esc(ctx.question_id)}, ${ctx.condition === "confidence" ? "with" : "without"} score, AI ${ctx.ai_correct ? "correct" : "incorrect"})` : ""}</dd>`;
 }
@@ -997,7 +1002,7 @@ function describeEvent(r) {
     case "screen_shown":    return `Screen: ${r.target}`;
     case "consent_given":   return "Consent given";
     case "trial_plan":      return `Part ${r.block} (${r.condition === "confidence" ? "with score" : "without score"}, set ${r.set}), order${r.target ? " of the remaining questions" : ""}: ${r.value}`;
-    case "group_assigned":  return `Order ${r.target}: ${r.value}`;
+    case "order_assigned":  return `Order ${r.target}: ${r.value}`;
     case "pause_end":       return `Break finished after ${sec(r.duration_ms)}`;
     case "part2_confirm_shown":     return "Clicked “Continue to Part 2” (asked to confirm)";
     case "part2_confirm_cancelled": return "Did not confirm Part 2 yet";

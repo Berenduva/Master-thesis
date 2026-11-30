@@ -37,15 +37,15 @@ STATIC_ALLOWED = re.compile(r"^/(index\.html|study-config\.js|questions\.js|favi
 
 # csv columns
 PARTICIPANT_FIELDS = [
-    "pid", "session_id", "group", "status", "server_time", "user_agent", "screen",
+    "pid", "session_id", "order", "status", "server_time", "user_agent", "screen",
 ]
 EVENT_FIELDS = [
     "pid", "session_id", "server_time", "client_time", "t_session_ms",
-    "phase", "group", "block", "set", "condition", "trial", "question_id", "ai_correct",
+    "phase", "order", "block", "set", "condition", "trial", "question_id", "ai_correct",
     "t_trial_ms", "event", "target", "value", "duration_ms",
 ]
 TRIAL_FIELDS = [
-    "pid", "session_id", "group", "block", "set", "condition", "trial", "question_id", "part",
+    "pid", "session_id", "order", "block", "set", "condition", "trial", "question_id", "part",
     "ai_answer", "ai_correct", "overall_confidence",
     "decision", "appropriate", "answer_ready_ms", "rt_ms",
     "details_opened", "details_toggles",
@@ -113,13 +113,13 @@ def known_pids() -> set:
 
 
 def participant_history(pid: str) -> dict:
-    """Group, statuses and answered questions per block for this pid."""
-    group, statuses = "", []
+    """Order, statuses and answered questions per block for this pid."""
+    order, statuses = "", []
     if PARTICIPANTS_CSV.exists():
         with PARTICIPANTS_CSV.open(newline="", encoding="utf-8") as f:
             for row in csv.DictReader(f):
                 if row.get("pid") == pid:
-                    group = group or row.get("group", "")
+                    order = order or row.get("order") or row.get("group", "")
                     statuses.append(row.get("status", ""))
     done = {"1": [], "2": []}
     trials = DATA_DIR / f"{pid}_trials.csv"
@@ -129,7 +129,7 @@ def participant_history(pid: str) -> dict:
                 block, qid = row.get("block", ""), row.get("question_id", "")
                 if block in done and qid and qid not in done[block]:
                     done[block].append(qid)
-    return {"group": group, "statuses": statuses, "done": done}
+    return {"order": order, "statuses": statuses, "done": done}
 
 
 class StudyHandler(SimpleHTTPRequestHandler):
@@ -200,9 +200,9 @@ class StudyHandler(SimpleHTTPRequestHandler):
     def start_session(self, body: dict):
         """New session or resume.
         new: refused if the pid exists, unless force
-        resume: pid must exist and the group must match"""
+        resume: pid must exist and the order must match"""
         resume = body.get("mode") == "resume"
-        group = str(body.get("group", ""))[:8]
+        order = str(body.get("order", ""))[:8]
         with WRITE_LOCK:
             requested = str(body.get("pid") or "").strip()
             if requested and not PID_PATTERN.match(requested):
@@ -216,10 +216,10 @@ class StudyHandler(SimpleHTTPRequestHandler):
                 if not reused:
                     print(f"  -> resume refused: participant {pid} not found")
                     return self.send_json({"ok": False, "error": "unknown_pid"})
-                if history["group"] and history["group"] != group:
-                    print(f"  -> resume refused: {pid} was in Order {history['group']}, not Order {group}")
-                    return self.send_json({"ok": False, "error": "group_mismatch",
-                                           "previous_group": history["group"]})
+                if history["order"] and history["order"] != order:
+                    print(f"  -> resume refused: {pid} was in Order {history['order']}, not Order {order}")
+                    return self.send_json({"ok": False, "error": "order_mismatch",
+                                           "previous_order": history["order"]})
             elif reused and not body.get("force"):
                 print(f"  -> WARNING: participant number {pid} was used before (not started; "
                       f"the setup screen asks the researcher to resume or use another number)")
@@ -230,15 +230,15 @@ class StudyHandler(SimpleHTTPRequestHandler):
                 "session_id": datetime.now().strftime("%Y%m%d-%H%M%S"),
                 "user_agent": self.headers.get("User-Agent", ""),
                 "screen": body.get("screen", ""),
-                "group": group,
+                "order": order,
             }
             append_rows(PARTICIPANTS_CSV, PARTICIPANT_FIELDS,
                         [{**session, "status": "resumed" if resume else "started", "server_time": now_iso()}])
         if resume:
-            print(f"  -> participant {pid} RESUMED at part 2 (Order {group}; answered so far: "
+            print(f"  -> participant {pid} RESUMED at part 2 (Order {order}; answered so far: "
                   f"part 1 {len(history['done']['1'])}, part 2 {len(history['done']['2'])})")
         else:
-            print(f"  -> participant {pid} started (Order {group or '?'})"
+            print(f"  -> participant {pid} started (Order {order or '?'})"
                   + ("  [WARNING: this participant number was used before; "
                      "data are appended to the same files]" if reused else ""))
         return self.send_json({

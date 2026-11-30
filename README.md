@@ -24,7 +24,7 @@ This opens http://localhost:8000. Nothing needs to be installed besides Python 3
 The first screen is for the researcher:
 
 1. **Participant number**: the same as in Qualtrics. Leave empty to get the next free number (P001, P002, …).
-2. **Order** (Order 1–4; stored as 1–4 in the `group` column). The screen only shows the order number, not which part has the confidence score,
+2. **Order** (Order 1–4; stored as 1–4 in the `order` column). The screen only shows the order number, not which part has the confidence score,
    so a participant who sees the screen learns nothing about the design. What each order means:
 
    | Order | First block | Second block |
@@ -47,7 +47,7 @@ Researcher URL options:
 | Option | Effect |
 |---|---|
 | `?pid=P012` | pre-fill the participant number |
-| `?group=2` | pre-select Order 2 |
+| `?order=2` | pre-select Order 2 |
 | `?debug=1` | researcher view: live event log, measures, "skip to the end of this part" |
 
 ## Study flow
@@ -129,17 +129,17 @@ starts with the majority answer, is at most two sentences and has no hedging or 
 
 | File | Contents |
 |---|---|
-| `participants.csv` | pid, session_id, group, status (started / resumed / finished / withdrew), time, browser, screen size |
-| `P001_events.csv` | every event with group, block, set, condition, trial, question and timing (see below) |
+| `participants.csv` | pid, session_id, order, status (started / resumed / finished / withdrew), time, browser, screen size |
+| `P001_events.csv` | every event with order, block, set, condition, trial, question and timing (see below) |
 | `P001_trials.csv` | one row per question (see below) |
 | `P001_responses.csv` | consent statements (only if consent is shown in the app) |
 
-**Trials** (one row per question): pid, session_id, group, block, set, condition, trial, question_id, part,
+**Trials** (one row per question): pid, session_id, order, block, set, condition, trial, question_id, part,
 ai_answer, ai_correct, overall_confidence (also in Base, where it was hidden), decision, appropriate (1/0),
 answer_ready_ms (thinking + typing time), rt_ms (from when the full answer was visible), details_opened,
 details_toggles, hover_count, hovered_models, hover_total_ms (detail and hover fields are empty in Base).
 
-**Events**: `group_assigned`, `session_start`, `session_resumed`, `screen_shown`, `trial_plan` (question order
+**Events**: `order_assigned`, `session_start`, `session_resumed`, `screen_shown`, `trial_plan` (question order
 shown per block), `trial_shown`, `answer_shown`, `details_open` / `details_close`, `hover` (pointing at a model row),
 `hover_list` (pointing at that model's list of answers), `model_click`, `decision`, `part2_confirm_shown` /
 `part2_confirm_cancelled`, `pause_end` (break length in `duration_ms`), `tab_hidden` / `tab_visible`,

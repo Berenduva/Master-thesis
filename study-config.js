@@ -45,8 +45,8 @@ const STUDY = {
   hoverThresholdMs: 400
 };
 
-// the 4 orders: [condition, set] for part 1 and part 2 (stored in the "group" column)
-const GROUPS = {
+// the 4 orders: [condition, set] for part 1 and part 2 (stored in the "order" column of the csv files)
+const ORDERS = {
   "1": [["baseline", "A"], ["confidence", "B"]],
   "2": [["baseline", "B"], ["confidence", "A"]],
   "3": [["confidence", "A"], ["baseline", "B"]],
