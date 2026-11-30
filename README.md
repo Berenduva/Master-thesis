@@ -7,8 +7,7 @@ correct and incorrect AI answers.
 ## Before real data collection
 
 - `study-config.js` → `beta: false` (the **BETA SWITCH**, near the top of `STUDY`). With `beta: true`
-  everyone sees the researcher view; keep it `false` for participants. You can still open the
-  researcher view yourself with `?debug=1`.
+  everyone sees the researcher view; keep it `false` for participants. Open the researcher view with `?debug=1`.
 - Move the old `data/` folder away (earlier test files have different CSV columns and use numbers P001–P021).
 - Run `python check_questions.py` → it must end with `ALL CHECKS PASSED`.
 - Update `estimatedMinutes` in `study-config.js` after the pilot.
@@ -16,12 +15,13 @@ correct and incorrect AI answers.
 ## Run a session
 
 ```
+cd "C:\Users\beren\OneDrive\Documents\GitHub\Master-thesis"
 python server.py --open
 ```
 
-This opens http://localhost:8000. Nothing needs to be installed besides Python 3.8+.
+This opens http://localhost:8000. 
 
-The first screen is for the researcher:
+The first screen: 
 
 1. **Participant number**: the same as in Qualtrics. Leave empty to get the next free number (P001, P002, …).
 2. **Order** (Order 1–4; stored as 1–4 in the `order` column). The screen only shows the order number, not which part has the confidence score,
