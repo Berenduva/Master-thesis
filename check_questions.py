@@ -32,6 +32,9 @@ EXPECTED_SCORES = {
 # correct AI answers per set (21/30 in total, Q14 was re-run)
 EXPECTED_CORRECT = {"A": 10, "B": 11}
 
+# runs without yes/no at the start that were coded by hand: (question, model, run) -> answer
+HAND_CODED = {("Q08", "Gemini", 12): "No"}
+
 PARTS = {range(1, 11): "SimpleQA", range(11, 21): "Dutch facts", range(21, 31): "Party positions"}
 
 HEDGES = ["i'm not sure", "i am not sure", "as far as i", "i believe", "i think", "not certain",
@@ -94,7 +97,7 @@ def main() -> int:
             for k, r in enumerate(runs, 1):
                 count, text, agrees = r[0], r[1], r[2]
                 invalid = len(r) > 3 and bool(r[3])
-                said = yes_no(text)
+                said = yes_no(text) or HAND_CODED.get((qid, model, k))
                 if invalid:
                     if said is not None:
                         problems.append(f"{qid} {model} run {k}: marked invalid but starts with '{said}'")

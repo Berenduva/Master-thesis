@@ -95,15 +95,11 @@ A wrong number or order is refused with an explanation.
   "Resume" (see above).
 - **At the end the page shows "Download data backup"**: click it and keep the `.json` file; it contains all
   data of that participant.
-- Note the participant number and what happened in your logbook, so you can check that participant's CSV files.
+- Note the participant number and what happened in the logbook, so it can be checked that participant's CSV files.
 
 ## Questions
 
-`questions.js` holds the 30 questions with all 3,000 model answers (Claude Sonnet 5.5, GPT-6.1 Sol,
-Gemini 3.8 Flash, DeepSeek V4.1 Flash, Qwen3-8B; 20 runs each). The AI assistant shows the majority answer
-of all runs plus one real, unedited model explanation: always the first GPT-6.1 Sol run (`aSource`; in all 30 questions this run gives the majority answer). The confidence score is
-the share of all valid runs that give the majority answer (one Gemini run on Q08 had no Yes/No: it is listed
-but not counted). The AI is correct on 21 of 30 questions (70%): set A 10 correct + 5 incorrect, set B 11
+`questions.js` holds the 30 questions with all 3,000 model answers). The confidence score is the share of all valid runs that give the majority answer (one Gemini run on Q08 had no Yes/No at the start; based on its content it is counted as "No"). The AI is correct on 21 of 30 questions (70%): set A 10 correct + 5 incorrect, set B 11
 correct + 4 incorrect. Q14 was rephrased and re-run ("Is the maximum duration of Dutch unemployment benefit
 (werkloosheidsuitkering) 36 months?" → No, 89%, correct).
 
