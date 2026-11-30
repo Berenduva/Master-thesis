@@ -235,7 +235,7 @@ class StudyHandler(SimpleHTTPRequestHandler):
             append_rows(PARTICIPANTS_CSV, PARTICIPANT_FIELDS,
                         [{**session, "status": "resumed" if resume else "started", "server_time": now_iso()}])
         if resume:
-            print(f"  -> participant {pid} RESUMED at part 2 (Order {order}; answered so far: "
+            print(f"  -> participant {pid} RESUMED (Order {order}; answered so far: "
                   f"part 1 {len(history['done']['1'])}, part 2 {len(history['done']['2'])})")
         else:
             print(f"  -> participant {pid} started (Order {order or '?'})"

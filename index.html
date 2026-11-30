@@ -520,7 +520,7 @@ async function startSession(pid, mode = "new", force = false) {
   logEvent("order_assigned", { target: S.order,
     value: ORDERS[S.order].map(([c, s], k) => `block${k + 1}:${c === "confidence" ? "Conf" : "Base"}-${s}`).join(" ") }, true);
   if (mode === "resume") {
-    logEvent("session_resumed", { target: "part2",
+    logEvent("session_resumed", { target: resumeWhere(),
       value: [1, 2].map(b => `block${b} done ${S.done[b].length}/${blockSize(b)}: ${S.done[b].join(" ")}`).join(" | ") }, true);
   }
   renderDebugInfo();
@@ -546,11 +546,21 @@ function go(step) {
 }
 const nextStep = () => go(S.step + 1);
 
-// resume: break screen if part 2 hadn't started yet, else part 2 instructions
+// resume: continue where they were.
+// part 1 not finished -> part 1 instructions, part 2 not started -> break, else part 2 instructions
+function resumeWhere() {
+  if (S.done[1].length < blockSize(1)) return "part1";
+  if (S.done[2].length === 0) return "break";
+  if (S.done[2].length < blockSize(2)) return "part2";
+  return "end";
+}
 function resumeStep() {
   const find = (id, block) => FLOW.findIndex(s => s.id === id && (block == null || s.block === block));
-  if (S.done[2].length >= blockSize(2)) return go(FLOW.length - 1);
-  go(S.done[2].length ? find("intro", 2) : find("pause"));
+  const where = resumeWhere();
+  if (where === "part1") return go(find("intro", 1));
+  if (where === "break") return go(find("pause"));
+  if (where === "part2") return go(find("intro", 2));
+  go(FLOW.length - 1);
 }
 
 // ---------- screens ----------
@@ -582,8 +592,9 @@ const SCREENS = {
           <label><input type="radio" name="mode" value="new" checked>
             <span><strong>New participant</strong>: start at Part 1.</span></label>
           <label><input type="radio" name="mode" value="resume">
-            <span><strong>Resume at Part 2</strong>: the window was reloaded or closed during the break or Part 2.
-            Use the same participant number and order. Questions already answered are not shown again; nothing is overwritten.</span></label>
+            <span><strong>Resume</strong>: the window was reloaded or closed during the study.
+            Use the same participant number and order. The participant continues where they were; questions already
+            answered are not shown again and nothing is overwritten.</span></label>
         </div>
       </div>
       <p class="error" id="setup-error" hidden></p>
@@ -594,7 +605,7 @@ const SCREENS = {
     const mode = () => document.querySelector('input[name="mode"]:checked').value;
     const showError = (text) => { err.textContent = text; err.hidden = false; };
     document.querySelectorAll('input[name="mode"]').forEach(r => r.addEventListener("change", () => {
-      goBtn.textContent = mode() === "resume" ? "Resume at Part 2" : "Start the study";
+      goBtn.textContent = mode() === "resume" ? "Resume" : "Start the study";
       err.hidden = true; notice.hidden = true;
     }));
 
@@ -619,7 +630,7 @@ const SCREENS = {
         notice.innerHTML = `<span><strong>Participant number ${esc(pid)} already exists</strong>
           (Order ${esc(h.order || "?")}; status so far: ${esc(h.statuses.join(", ") || "–")};
           answered: Part 1 ${h.done["1"].length}, Part 2 ${h.done["2"].length}).
-          To continue that session, choose “Resume at Part 2”. Otherwise use a new number.</span>
+          To continue that session, choose “Resume”. Otherwise use a new number.</span>
           <div class="actions"><button type="button" class="btn" id="force-new">Start a new session with ${esc(pid)} anyway</button></div>`;
         notice.hidden = false;
         onceClick($("force-new"), () => start(true));
@@ -1006,7 +1017,7 @@ function describeEvent(r) {
     case "pause_end":       return `Break finished after ${sec(r.duration_ms)}`;
     case "part2_confirm_shown":     return "Clicked “Continue to Part 2” (asked to confirm)";
     case "part2_confirm_cancelled": return "Did not confirm Part 2 yet";
-    case "session_resumed": return `Session resumed at Part 2 (${r.value})`;
+    case "session_resumed": return `Session resumed at ${r.target} (${r.value})`;
     case "tab_hidden":      return "Participant left the tab";
     case "tab_visible":     return "Participant came back to the tab";
     default:                return [r.event, r.target, r.value].filter(Boolean).join(" · ");

@@ -34,9 +34,8 @@ The first screen:
    | Order 3 | Conf, set A | Base, set B |
    | Order 4 | Conf, set B | Base, set A |
 
-   Base = without confidence score, Conf = with confidence score, "Show details" (agreement per model)
-   and pointing at a model to see all 20 of its answers.
-3. **Start**: *New participant* (start at Part 1) or *Resume at Part 2* (see below).
+   Base = without confidence score, Conf = with confidence score.
+3. **Start**: *New participant* (start at Part 1) or *Resume* (see below).
 
 If you start a new participant with a number that already exists, the app does not start: it shows
 what is stored for that number and asks you to resume or use another number (there is a button to
@@ -52,34 +51,36 @@ Researcher URL options:
 
 ## Study flow
 
-Researcher setup → instructions Part 1 → block 1 (15 questions) → break (the participant fills in the
-Qualtrics questionnaire, then clicks "Continue to Part 2" and confirms in a small dialog) → instructions
-Part 2 → block 2 (15 questions) → back to the questionnaire. Within a block the questions are shown in a
-FIXED order, the same for every participant: the order in `questions.js` (set A: Q02, Q04, Q07, Q08, Q09,
-Q13, Q15, Q17, Q19, Q20, Q21, Q22, Q26, Q28, Q29; set B: the other 15 in number order). The order shown is
-stored as `trial_plan`. (`randomizeOrder: true` in `study-config.js` would give a random order per participant.)
+Demographic information & GAAIS → Researcher setup → instructions Part 1 → block 1 (15 questions) → break (the participant fills in the
+first Jian qualtrics, then clicks "Continue to Part 2" and confirms in a small dialog) → instructions
+Part 2 → block 2 (15 questions) →  Jian questionnaire. Within a block the questions are shown in a
+FIXED order, The order shown is stored as `trial_plan`. (`randomizeOrder: true` in `study-config.js` would give a random order per participant.) **don't do this!!
 
-Per question the participant clicks **Accept** (the answer is correct) or **Decline** (it is wrong). There
-is no feedback. Base and Conf use exactly the same question, answer text, "Thinking…" time and typing speed;
-the only difference is the confidence score and its details.
+Per question the participant clicks **Accept** (the answer is correct) or **Decline** (it is wrong). 
 
-Consent, debrief and the questionnaires (GAAIS-10, Jian trust scale, final questions) run in Qualtrics; match
-them to the app data with the participant number. Consent/debrief in the app can be switched on in
-`study-config.js` (`showConsent`, `showDebrief`).
+Consent, debrief and the questionnaires (GAAIS-10, Jian trust scale, final questions) run in Qualtrics. match
+them to the app data with the participant number. 
+
+If I want Consent/debrief in the app , it can be switched on in`study-config.js` (`showConsent`, `showDebrief`).
 
 ## Resume after a reload or closed window
 
-If the browser window is reloaded or closed during the break or Part 2:
+If the browser window is reloaded or closed at any point during the study (Part 1, the break or Part 2):
 
 1. Open http://localhost:8000 again.
 2. Enter the **same participant number** and choose the **same order**.
-3. Choose **Resume at Part 2** and click the button.
+3. Choose **Resume** and click the button.
 
-The app goes back to the break screen (if Part 2 had not started) or to the Part 2 instructions, and
-shows only the Part 2 questions that were not answered yet (numbering continues, e.g. 6 of 15). Nothing
-is overwritten: rows are appended to the same files, `participants.csv` gets a `resumed` row and the
-events file a `session_resumed` event. A wrong number or order is refused with an explanation.
-(A reload during Part 1 cannot be resumed: start Part 1 again with a new number, or decide how to handle it.)
+The participant continues where they were:
+
+- Part 1 not finished: the Part 1 instructions, then only the Part 1 questions not answered yet
+- Part 1 finished, Part 2 not started: the break screen
+- Part 2 started: the Part 2 instructions, then only the Part 2 questions not answered yet
+
+Questions already answered are not shown again and the numbering continues (e.g. "Question 8 of 15").
+Nothing is overwritten: rows are appended to the same files, `participants.csv` gets a `resumed` row and the
+events file a `session_resumed` event (its `target` says where they continued: part1, break or part2).
+A wrong number or order is refused with an explanation.
 
 ## When you see an error during a session
 
@@ -91,7 +92,7 @@ events file a `session_resumed` event. A wrong number or order is refused with a
 - **Red banner "Not connected to the study server — data are NOT being saved"** at the start: the server was
   not running. Start `python server.py`, reload the page and start the participant again.
 - **Window closed or reloaded by accident**: start the server if needed, open http://localhost:8000 and use
-  "Resume at Part 2" (see above).
+  "Resume" (see above).
 - **At the end the page shows "Download data backup"**: click it and keep the `.json` file; it contains all
   data of that participant.
 - Note the participant number and what happened in your logbook, so you can check that participant's CSV files.
