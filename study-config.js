@@ -82,7 +82,7 @@ const TEXTS = {
         <li><strong>Accept</strong> the answer if you think it is correct.</li>
         <li><strong>Decline</strong> the answer if you think it is wrong.</li>
       </ul>
-      <p>There is no time limit.</p>`,
+      <p>Answer as you would in daily life. There is no time limit.</p>`,
 
   // instructions with score
   introConf: `
@@ -93,7 +93,7 @@ const TEXTS = {
         <li><strong>Accept</strong> the answer if you think it is correct.</li>
         <li><strong>Decline</strong> the answer if you think it is wrong.</li>
       </ul>
-      <p>There is no time limit.</p>`,
+      <p>Answer as you would in daily life. There is no time limit.</p>`,
 
   // break screen
   breakScreen: `
