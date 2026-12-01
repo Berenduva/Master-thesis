@@ -1,24 +1,42 @@
 #!/usr/bin/env python3
 """
-Small local server for the study.
+Local study server for the confidence-score thesis study
+=========================================================
 
-Serves the app on http://localhost:8000 and writes what it sends to data/:
-  participants.csv     status per participant (started / resumed / finished / withdrew)
-  Pxxx_events.csv      all events (hovers, details, decisions, ...)
-  Pxxx_trials.csv      one row per question
-  Pxxx_responses.csv   consent (only if consent is shown in the app)
+What it does
+------------
+1. Serves the study app (index.html, study-config.js) at http://localhost:8000
+2. Gives every new participant an ID (P001, P002, ...)
+3. Saves everything the app sends into CSV files, one set per participant:
 
-Usage:
-  python server.py [--port 8080] [--lan] [--open] [--data test_data]
+     data/participants.csv      one row per status change (started / finished / withdrew)
+     data/P001_events.csv       every logged event: hovers, details, decisions, ...
+     data/P001_trials.csv       one row per question (the decision plus summary measures)
+     data/P001_responses.csv    the consent statements the participant ticked
 
-Only uses the standard library. data/ is in .gitignore.
+(The questionnaires are run separately in Qualtrics; link them via the participant ID.)
+
+Only the Python standard library is used, so there is nothing to install.
+
+How to run
+----------
+    python server.py                 # http://localhost:8000, only reachable from this computer
+    python server.py --port 8080     # different port
+    python server.py --lan           # also reachable from other devices on the same network
+    python server.py --open          # open the study in your default browser
+
+Useful URL parameters for the researcher (add to the address):
+    ?pid=P012        pre-fill the participant number on the setup screen
+    ?group=P2        pre-select the group on the setup screen
+    ?debug=1         show the live event log next to the participant screen
+
+The data/ folder is listed in .gitignore so participant data never ends up on GitHub.
 """
 
 import argparse
 import csv
 import json
 import re
-import sys
 import threading
 import webbrowser
 from datetime import datetime, timezone
@@ -27,25 +45,34 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-ROOT = Path(__file__).resolve().parent
-DATA_DIR = ROOT / "data"
+# --------------------------------------------------------------------------
+# Paths
+# --------------------------------------------------------------------------
+ROOT = Path(__file__).resolve().parent          # the repository folder
+DATA_DIR = ROOT / "data"                        # all CSV output goes here
 PARTICIPANTS_CSV = DATA_DIR / "participants.csv"
 
-# only these files can be requested, so nobody can download data/
+# Files the browser is allowed to request. Everything else (data/, .git/,
+# this script) is refused, so participants can never download other people's data.
 STATIC_ALLOWED = re.compile(r"^/(index\.html|study-config\.js|questions\.js|favicon\.ico|assets/[\w\-./]+)?$")
 
+# The researcher picks the participant's group (P1–P4) on the setup screen; the group
+# fixes which block is shown with / without the confidence score and with which
+# question set (GROUPS in study-config.js). Group, block and set are saved per row.
 
-# csv columns
+# --------------------------------------------------------------------------
+# CSV column definitions (fixed order, so every file is easy to merge in R/pandas)
+# --------------------------------------------------------------------------
 PARTICIPANT_FIELDS = [
-    "pid", "session_id", "order", "status", "server_time", "user_agent", "screen",
+    "pid", "session_id", "group", "status", "server_time", "user_agent", "screen",
 ]
 EVENT_FIELDS = [
     "pid", "session_id", "server_time", "client_time", "t_session_ms",
-    "phase", "order", "block", "set", "condition", "trial", "question_id", "ai_correct",
+    "phase", "group", "block", "set", "condition", "trial", "question_id", "ai_correct",
     "t_trial_ms", "event", "target", "value", "duration_ms",
 ]
 TRIAL_FIELDS = [
-    "pid", "session_id", "order", "block", "set", "condition", "trial", "question_id", "part",
+    "pid", "session_id", "group", "block", "set", "condition", "trial", "question_id", "part",
     "ai_answer", "ai_correct", "overall_confidence",
     "decision", "appropriate", "answer_ready_ms", "rt_ms",
     "details_opened", "details_toggles",
@@ -57,18 +84,21 @@ RESPONSE_FIELDS = [
     "item_id", "item_text", "position", "value", "reverse_scored", "server_time",
 ]
 
-# the server is threaded, so lock all writes
-WRITE_LOCK = threading.RLock()
+# One lock for all file writes: the server is multi-threaded and two requests
+# must never write to the same CSV at the same moment.
+WRITE_LOCK = threading.RLock()  # re-entrant: start_session holds it while appending
 
 PID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 
 
 def now_iso() -> str:
+    """Current time as an ISO-8601 string in UTC, millisecond precision."""
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
 def append_rows(path: Path, fields: list, rows: list) -> None:
-    """Append rows, write the header if the file is new."""
+    """Append dict rows to a CSV file, writing the header first if the file is new.
+    Unknown keys are ignored and missing keys are left empty."""
     DATA_DIR.mkdir(exist_ok=True)
     with WRITE_LOCK:
         new_file = not path.exists() or path.stat().st_size == 0
@@ -81,7 +111,7 @@ def append_rows(path: Path, fields: list, rows: list) -> None:
 
 
 def clean(value):
-    """One csv cell: lists become "a; b", no newlines."""
+    """Make a value safe for one CSV cell (lists -> 'a; b', no line breaks)."""
     if value is None:
         return ""
     if isinstance(value, bool):
@@ -94,7 +124,7 @@ def clean(value):
 
 
 def next_participant_number() -> int:
-    """Next free P-number."""
+    """Highest number used so far in participants.csv (P007 -> 7), plus one."""
     highest = 0
     if PARTICIPANTS_CSV.exists():
         with PARTICIPANTS_CSV.open(newline="", encoding="utf-8") as f:
@@ -112,31 +142,13 @@ def known_pids() -> set:
         return {row.get("pid", "") for row in csv.DictReader(f)}
 
 
-def participant_history(pid: str) -> dict:
-    """Order, statuses and answered questions per block for this pid."""
-    order, statuses = "", []
-    if PARTICIPANTS_CSV.exists():
-        with PARTICIPANTS_CSV.open(newline="", encoding="utf-8") as f:
-            for row in csv.DictReader(f):
-                if row.get("pid") == pid:
-                    order = order or row.get("order") or row.get("group", "")
-                    statuses.append(row.get("status", ""))
-    done = {"1": [], "2": []}
-    trials = DATA_DIR / f"{pid}_trials.csv"
-    if trials.exists():
-        with trials.open(newline="", encoding="utf-8") as f:
-            for row in csv.DictReader(f):
-                block, qid = row.get("block", ""), row.get("question_id", "")
-                if block in done and qid and qid not in done[block]:
-                    done[block].append(qid)
-    return {"order": order, "statuses": statuses, "done": done}
-
-
 class StudyHandler(SimpleHTTPRequestHandler):
+    """Serves the static app and handles the small JSON API under /api/."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
 
+    # ---- static files -----------------------------------------------------
     def do_GET(self):
         path = urlparse(self.path).path
         if path == "/api/health":
@@ -146,15 +158,16 @@ class StudyHandler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def end_headers(self):
-        # no caching, so edits show up after a reload
+        # Never cache: after you edit index.html or study-config.js, a reload shows the new version.
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
     def log_message(self, fmt, *args):
-        # only log api calls and errors
+        # Keep the console readable: only show API calls and errors, not every file request.
         if "/api/" in self.path or (args and str(args[1])[:1] in "45"):
             super().log_message(fmt, *args)
 
+    # ---- API --------------------------------------------------------------
     def do_POST(self):
         route = urlparse(self.path).path
         try:
@@ -166,6 +179,7 @@ class StudyHandler(SimpleHTTPRequestHandler):
         if route == "/api/session":
             return self.start_session(body)
 
+        # Every other route writes data for an existing participant.
         pid = str(body.get("pid", ""))
         if not PID_PATTERN.match(pid):
             return self.send_json({"ok": False, "error": "invalid pid"}, HTTPStatus.BAD_REQUEST)
@@ -189,6 +203,7 @@ class StudyHandler(SimpleHTTPRequestHandler):
             return self.send_json({"ok": True, "saved": len(rows)})
 
         if route == "/api/status":
+            # Called when a participant finishes or withdraws.
             append_rows(PARTICIPANTS_CSV, PARTICIPANT_FIELDS, [{
                 **body.get("session", {}), "pid": pid,
                 "status": body.get("status", ""), "server_time": now_iso(),
@@ -198,54 +213,30 @@ class StudyHandler(SimpleHTTPRequestHandler):
         return self.send_json({"ok": False, "error": "unknown route"}, HTTPStatus.NOT_FOUND)
 
     def start_session(self, body: dict):
-        """New session or resume.
-        new: refused if the pid exists, unless force
-        resume: pid must exist and the order must match"""
-        resume = body.get("mode") == "resume"
-        order = str(body.get("order", ""))[:8]
+        """Assign (or accept) a participant ID."""
         with WRITE_LOCK:
             requested = str(body.get("pid") or "").strip()
             if requested and not PID_PATTERN.match(requested):
                 return self.send_json({"ok": False, "error": "invalid pid"}, HTTPStatus.BAD_REQUEST)
-            # keep the lock until the row is written so two people never get the same pid
+            # Hold the lock until the 'started' row is written, so two participants
+            # starting at the same moment can never receive the same ID.
             pid = requested or f"P{next_participant_number():03d}"
             reused = requested in known_pids() if requested else False
-            history = participant_history(pid) if reused else None
-
-            if resume:
-                if not reused:
-                    print(f"  -> resume refused: participant {pid} not found")
-                    return self.send_json({"ok": False, "error": "unknown_pid"})
-                if history["order"] and history["order"] != order:
-                    print(f"  -> resume refused: {pid} was in Order {history['order']}, not Order {order}")
-                    return self.send_json({"ok": False, "error": "order_mismatch",
-                                           "previous_order": history["order"]})
-            elif reused and not body.get("force"):
-                print(f"  -> WARNING: participant number {pid} was used before (not started; "
-                      f"the setup screen asks the researcher to resume or use another number)")
-                return self.send_json({"ok": False, "error": "pid_exists", "history": history})
 
             session = {
                 "pid": pid,
                 "session_id": datetime.now().strftime("%Y%m%d-%H%M%S"),
                 "user_agent": self.headers.get("User-Agent", ""),
                 "screen": body.get("screen", ""),
-                "order": order,
+                "group": str(body.get("group", ""))[:8],
             }
             append_rows(PARTICIPANTS_CSV, PARTICIPANT_FIELDS,
-                        [{**session, "status": "resumed" if resume else "started", "server_time": now_iso()}])
-        if resume:
-            print(f"  -> participant {pid} RESUMED (Order {order}; answered so far: "
-                  f"part 1 {len(history['done']['1'])}, part 2 {len(history['done']['2'])})")
-        else:
-            print(f"  -> participant {pid} started (Order {order or '?'})"
-                  + ("  [WARNING: this participant number was used before; "
-                     "data are appended to the same files]" if reused else ""))
+                        [{**session, "status": "started", "server_time": now_iso()}])
+        print(f"  -> participant {pid} started (group {session['group'] or '?'})"
+              + ("  [WARNING: this ID was used before]" if reused else ""))
         return self.send_json({
             "ok": True, **session,
-            "pid_reused": reused and not resume,
-            "resumed": resume,
-            "history": history,
+            "pid_reused": reused,
         })
 
     def send_json(self, data: dict, status=HTTPStatus.OK):
@@ -263,16 +254,8 @@ def main():
     parser.add_argument("--lan", action="store_true",
                         help="listen on all network interfaces (other devices on the network can connect)")
     parser.add_argument("--open", action="store_true", help="open the study in the default browser")
-    parser.add_argument("--data", default="data",
-                        help="folder for the CSV files (default: data). Use another folder for test runs.")
     args = parser.parse_args()
 
-    global DATA_DIR, PARTICIPANTS_CSV
-    DATA_DIR = (ROOT / args.data).resolve()
-    PARTICIPANTS_CSV = DATA_DIR / "participants.csv"
-
-    # print right away, also when not in a terminal
-    sys.stdout.reconfigure(line_buffering=True)
     host = "0.0.0.0" if args.lan else "127.0.0.1"
     DATA_DIR.mkdir(exist_ok=True)
     server = ThreadingHTTPServer((host, args.port), StudyHandler)
