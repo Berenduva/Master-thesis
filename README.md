@@ -99,7 +99,7 @@ A wrong number or order is refused with an explanation.
 
 ## Questions
 
-`questions.js` holds the 30 questions with all 3,000 model answers). The confidence score is the share of all valid runs that give the majority answer (one Gemini run on Q08 had no Yes/No at the start; based on its content it is counted as "No").
+`questions.js` holds the 30 questions with all 3,000 model answers). The confidence score is the share of all valid runs that give the majority answer (one Gemini run on Q08 had no Yes/No at the start; based on its content it is counted as "No"). The AI answer is correct on 20 of the 30 questions: 10 correct and 5 incorrect in each set. Q11 was replaced on 1 Dec 2026 by the eigen risico question (confidence score 66%, AI answer incorrect).
 
 Check the file with:
 

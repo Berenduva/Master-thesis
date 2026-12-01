@@ -24,13 +24,13 @@ SET_A = {"Q02", "Q04", "Q07", "Q08", "Q09", "Q13", "Q15", "Q17", "Q19", "Q20",
 # expected confidence score per question (%)
 EXPECTED_SCORES = {
     "Q01": 96, "Q02": 85, "Q03": 80, "Q04": 98, "Q05": 100, "Q06": 98, "Q07": 100, "Q08": 91,
-    "Q09": 100, "Q10": 52, "Q11": 100, "Q12": 100, "Q13": 80, "Q14": 89, "Q15": 68, "Q16": 99,
+    "Q09": 100, "Q10": 52, "Q11": 66, "Q12": 100, "Q13": 80, "Q14": 89, "Q15": 68, "Q16": 99,
     "Q17": 100, "Q18": 100, "Q19": 100, "Q20": 100, "Q21": 80, "Q22": 53, "Q23": 51, "Q24": 55,
     "Q25": 85, "Q26": 96, "Q27": 93, "Q28": 72, "Q29": 51, "Q30": 80,
 }
 
-# correct AI answers per set (21/30 in total, Q14 was re-run)
-EXPECTED_CORRECT = {"A": 10, "B": 11}
+# correct AI answers per set (20/30 in total: 10 correct + 5 incorrect per set; Q14 was re-run, Q11 replaced)
+EXPECTED_CORRECT = {"A": 10, "B": 10}
 
 # runs without yes/no at the start that were coded by hand: (question, model, run) -> answer
 HAND_CODED = {("Q08", "Gemini", 12): "No"}
