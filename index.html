@@ -140,6 +140,8 @@ h1, h2.title { font-family: var(--f-display); font-weight: 600; font-size: 1.6re
 .details { display: flex; flex-direction: column; gap: 6px; }
 .model { display: grid; grid-template-columns: 82px minmax(0,1fr) 48px; align-items: center; gap: 2px 10px; width: 100%; text-align: left; border: 1px solid transparent; background: transparent; color: var(--fg); font: 500 0.88rem var(--f-body); padding: 6px 8px; border-radius: 8px; cursor: pointer; }
 .model:hover, .model.active { background: var(--accent-soft); border-color: var(--line); }
+.model.locked { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.peek h4 .lockinfo { font-weight: 400; color: var(--muted); }
 .model .pct { font-family: var(--f-mono); font-variant-numeric: tabular-nums; text-align: right; }
 .model .meter { height: 6px; min-width: 0; }
 .model .typical { grid-column: 2 / -1; font-size: 0.8rem; color: var(--muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -318,7 +320,11 @@ function openOverlay(id, cancelBtn) {
       btns[(k + (e.shiftKey ? -1 : 1) + btns.length) % btns.length].focus();
     }
   };
-  return () => { ov.hidden = true; ov.onkeydown = null; if (back && document.contains(back)) back.focus(); };
+  return () => {
+    ov.hidden = true; ov.onkeydown = null;
+    if (back && document.contains(back)) back.focus();
+    activeTrial && activeTrial.resume();
+  };
 }
 
 function shuffle(arr) {
@@ -789,7 +795,7 @@ function runTrial(list, i, block) {
 
   // counters for the trials csv row
   const T = { detailsOpened: false, detailsToggles: 0, hovers: 0, hovered: new Set(), hoverTotal: 0,
-              peekModel: null, activeHover: null, decided: false, readyAt: null };
+              peekModel: null, locked: null, activeHover: null, decided: false, readyAt: null };
 
   Object.assign(ctx, { phase: "trials", condition, trial: nr, question_id: q.id, ai_correct: q.correct ? 1 : 0, trialStart: performance.now() });
   $("step-label").textContent = `Part ${block} · Question ${nr} of ${list.offset + list.length}`;
@@ -869,7 +875,7 @@ function runTrial(list, i, block) {
   const toggle = $("toggle-details");
   if (toggle) toggle.onclick = () => {
     const open = toggle.getAttribute("aria-expanded") !== "true";
-    if (!open) endHover();
+    if (!open) { lock(null); showPeek(T.peekModel, true); }   // closing the details also unlocks
     toggle.setAttribute("aria-expanded", open);
     toggle.lastElementChild.textContent = open ? "Hide details" : "Show details";
     $("details").hidden = !open;
@@ -879,15 +885,21 @@ function runTrial(list, i, block) {
   };
 
   // hovers. the answer list keeps the last model so people can move onto it and scroll.
-  // only one hover at a time.
-  function showPeek(name) {
-    if (!name || name === T.peekModel) return;
+  // a click locks a model: the list stays on it and the whole locked time counts as a hover
+  // ("hover_locked"). only one hover at a time, so nothing is counted twice.
+  function showPeek(name, force) {
+    if (!name || (name === T.peekModel && !force)) return;
     T.peekModel = name;
-    $("peek").innerHTML = peekHTML(q, name);
+    $("peek").innerHTML = peekHTML(q, name, T.locked === name);
     $("peek").classList.add("filled");
-    document.querySelectorAll(".model").forEach(b => b.classList.toggle("active", b.dataset.model === name));
+    document.querySelectorAll(".model").forEach(b => {
+      b.classList.toggle("active", b.dataset.model === name);
+      b.classList.toggle("locked", b.dataset.model === T.locked);
+      b.setAttribute("aria-pressed", b.dataset.model === T.locked);
+    });
   }
   function startHover(name, where) {
+    if (T.locked && where !== "lock") return;     // locked: other hovers don't count
     const h = T.activeHover;
     if (h && h.name === name && h.where === where) return;
     endHover();
@@ -901,7 +913,17 @@ function runTrial(list, i, block) {
     const d = performance.now() - h.start;
     const counted = d >= STUDY.hoverThresholdMs;
     if (counted) { T.hovers++; T.hovered.add(h.name); T.hoverTotal += d; }
-    logEvent(h.where === "list" ? "hover_list" : "hover", { target: h.name, value: counted ? "counted" : "short", duration_ms: d });
+    const type = h.where === "list" ? "hover_list" : h.where === "lock" ? "hover_locked" : "hover";
+    logEvent(type, { target: h.name, value: counted ? "counted" : "short", duration_ms: d });
+  }
+  function lock(name) {
+    endHover();
+    T.locked = name;
+    if (name) startHover(name, "lock");
+  }
+  // after a pause (dialog, hidden tab) the locked time goes on
+  function resume() {
+    if (T.locked && !T.decided && !$("details").hidden && !T.activeHover) startHover(T.locked, "lock");
   }
   // only end it if it's still the same hover
   const endHoverOf = (name, where) => { const h = T.activeHover; if (h && h.name === name && h.where === where) endHover(); };
@@ -912,8 +934,11 @@ function runTrial(list, i, block) {
     btn.addEventListener("focus", () => startHover(name, "model"));
     btn.addEventListener("blur", () => endHoverOf(name, "model"));
     btn.addEventListener("click", () => {
-      showPeek(name);
-      logEvent("model_click", { target: name });
+      const unlock = T.locked === name;
+      lock(unlock ? null : name);
+      logEvent("model_click", { target: name, value: unlock ? "unlocked" : "locked" });
+      if (unlock) startHover(name, "model");     // mouse is still on the row
+      showPeek(name, true);
     });
   });
   const peek = $("peek");
@@ -921,7 +946,7 @@ function runTrial(list, i, block) {
     peek.addEventListener("mouseenter", () => { if (T.peekModel) startHover(T.peekModel, "list"); });
     peek.addEventListener("mouseleave", () => { if (T.activeHover && T.activeHover.where === "list") endHover(); });
   }
-  activeTrial = { endHover };
+  activeTrial = { endHover, resume };
 
   // decision
   const decide = (choice) => {
@@ -956,14 +981,14 @@ function runTrial(list, i, block) {
   skipBlock = () => { endHover(); activeTrial = null; trialToken++; logEvent("debug_skip", {}, true); nextStep(); };
 }
 
-function peekHTML(q, name) {
-  if (!name) return '<span class="hint">Point at a model to see all the answers it gave.</span>';
+function peekHTML(q, name, locked) {
+  if (!name) return '<span class="hint">Point at a model to see all the answers it gave. Click a model to keep it open.</span>';
   const answers = q.models[name];
   const runs = answers.flatMap(([n, text, agrees, invalid]) => Array.from({ length: n }, () => ({ text, agrees, invalid })));
   const valid = runs.filter(r => !r.invalid), N = valid.length;
   const same = valid.filter(r => r.agrees), other = valid.filter(r => !r.agrees), unclear = runs.filter(r => r.invalid);
   const list = (rs) => rs.length ? `<ol>${rs.map(r => `<li>${esc(r.text)}</li>`).join("")}</ol>` : '<p class="none">none</p>';
-  return `<h4>${esc(name)}: all ${runs.length} answers</h4>
+  return `<h4>${esc(name)}: all ${runs.length} answers <span class="lockinfo">${locked ? `· locked, click ${esc(name)} again to unlock` : "· click to lock"}</span></h4>
     <div class="split">
       <div class="col yes"><h5>✓ “${esc(q.answer)}” · ${same.length} (${Math.round(same.length / N * 100)}%)</h5><p class="sub">Same answer as shown</p>${list(same)}</div>
       <div class="col no"><h5>✗ “${esc(opposite(q.answer))}” · ${other.length} (${Math.round(other.length / N * 100)}%)</h5><p class="sub">Opposite answer</p>${list(other)}</div>
@@ -1008,7 +1033,8 @@ function describeEvent(r) {
     case "details_close":   return "Closed details";
     case "hover":           return r.value === "counted" ? `Hovered ${r.target} for ${sec(r.duration_ms)}` : `Brief hover on ${r.target} (${sec(r.duration_ms)}, not counted)`;
     case "hover_list":      return r.value === "counted" ? `Read the answer list of ${r.target} for ${sec(r.duration_ms)}` : `Brief hover on the answer list of ${r.target} (${sec(r.duration_ms)}, not counted)`;
-    case "model_click":     return `Clicked ${r.target}`;
+    case "hover_locked":    return r.value === "counted" ? `Had ${r.target} locked open for ${sec(r.duration_ms)}` : `Locked ${r.target} briefly (${sec(r.duration_ms)}, not counted)`;
+    case "model_click":     return `Clicked ${r.target} (${r.value})`;
     case "decision":        return `Decision: ${r.value === "accept" ? "accepted" : "declined"} ${sec(r.duration_ms)} after the answer appeared`;
     case "screen_shown":    return `Screen: ${r.target}`;
     case "consent_given":   return "Consent given";
@@ -1077,9 +1103,10 @@ $("dbg-skip").onclick = () => { if (FLOW[S.step].id === "trials" && skipBlock) s
 // ---------- page events ----------
 let studyRunning = true;
 window.addEventListener("beforeunload", (e) => { if (studyRunning && !DEBUG) { e.preventDefault(); e.returnValue = ""; } });
-// end a running hover when the tab is hidden
+// end a running hover when the tab is hidden (a locked model goes on when it's back)
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && activeTrial) activeTrial.endHover();
+  if (!document.hidden && activeTrial) activeTrial.resume();
   logEvent(document.hidden ? "tab_hidden" : "tab_visible", {}, true);
 });
 window.addEventListener("pagehide", () => { activeTrial && activeTrial.endHover(); logEvent("page_closed"); Outbox.beaconAll(); });

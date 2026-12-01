@@ -135,13 +135,20 @@ details_toggles, hover_count, hovered_models, hover_total_ms (detail and hover f
 
 **Events**: `order_assigned`, `session_start`, `session_resumed`, `screen_shown`, `trial_plan` (question order
 shown per block), `trial_shown`, `answer_shown`, `details_open` / `details_close`, `hover` (pointing at a model row),
-`hover_list` (pointing at that model's list of answers), `model_click`, `decision`, `part2_confirm_shown` /
+`hover_list` (pointing at that model's list of answers), `hover_locked` (time a model was locked open by a
+click), `model_click` (`value` = locked / unlocked), `decision`, `part2_confirm_shown` /
 `part2_confirm_cancelled`, `pause_end` (break length in `duration_ms`), `tab_hidden` / `tab_visible`,
 `stop_clicked`, `page_closed`.
 
-Hovers (both `hover` and `hover_list`) shorter than 400 ms (`hoverThresholdMs`) are logged with
+Clicking a model locks it: its answer list stays open, pointing at other models does nothing, and the whole
+locked time counts as hover time for that model. It unlocks by clicking the same model again, clicking
+another model (the lock moves), closing the details, or answering. Only one hover runs at a time, so time is
+never counted twice. A dialog or a hidden tab pauses the locked time; it goes on afterwards.
+
+Hovers (`hover`, `hover_list` and `hover_locked`) shorter than 400 ms (`hoverThresholdMs`) are logged with
 `value = short` and not counted in the trial summary; counted ones have `value = counted`. Hover time per
-model per question = the sum of `duration_ms` of counted `hover` + `hover_list` events with that `target`.
+model per question = the sum of `duration_ms` of counted `hover` + `hover_list` + `hover_locked` events with
+that `target`.
 
 Measures this supports: AcceptRate, detail-inspection rate (details_opened), TrustCalibration =
 AcceptRate(correct) − AcceptRate(incorrect), Accuracy (mean of `appropriate`), and hover time per model per question.
