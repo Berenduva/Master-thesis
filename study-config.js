@@ -1,70 +1,59 @@
-/* ==========================================================================
-   STUDY CONTENT
-   --------------------------------------------------------------------------
-   Everything a participant reads in the app lives in this file (texts) and in
-   questions.js (the 30 questions with all model answers), so you can change
-   them without touching the app logic in index.html.
-   The questionnaires (GAAIS-10, Jian, extra questions), consent and debrief
-   are done in Qualtrics.
+/*
+  Settings, orders and texts for the study app.
+  Questions are in questions.js. Questionnaires, consent and debrief are in Qualtrics.
 
-   Design: two blocks of 15 questions. At the start the researcher chooses the
-   participant's group (P1–P4), which fixes the order of the conditions and
-   which question set (A or B) goes with which condition:
+  order   part 1         part 2
+  1       Base, set A    Conf, set B
+  2       Base, set B    Conf, set A
+  3       Conf, set A    Base, set B
+  4       Conf, set B    Base, set A
 
-       group   block 1          block 2
-       P1      Base, set A      Conf, set B
-       P2      Base, set B      Conf, set A
-       P3      Conf, set A      Base, set B
-       P4      Conf, set B      Base, set A
-
-   Base = without confidence score, Conf = with confidence score.
-   Within a block the 15 questions are shown in a random order.
-   ========================================================================== */
+  Base = no confidence score, Conf = with confidence score.
+*/
 
 const STUDY = {
   title: "Answers from an AI assistant",
   researcher: "Berend de Vries",
   supervisor: "Katja Rogers",
   institution: "University of Amsterdam",
-  contactEmail: "Berend2000devries@gmail.com",
-  estimatedMinutes: 25,                            // TODO: update after the pilot
-  completionCode: "",                              // optional, e.g. for SONA / Prolific
+  contactEmail: "berend.de.vries@student.uva.nl",
+  estimatedMinutes: 25,                            // TODO update after pilot
+  completionCode: "",
 
-  // BETA: true = show the researcher view (live log + measures) next to the study,
-  // e.g. to demo it to your supervisor. Set to false before real data collection.
+  // BETA: true = everyone sees the researcher panel (for demos). Set to false for real participants!
+  // (with false you can still see it with ?debug=1)
   beta: true,
 
-  // Consent and debrief are done in Qualtrics. Set to true to show them in the app as well.
+  // consent/debrief are in Qualtrics, true = also show them here
   showConsent: false,
   showDebrief: false,
 
-  // Each model was asked every question this many times.
+  // runs per model
   answersPerModel: 20,
 
-  // Which questions are used, by ID. Leave the list empty ([]) to use ALL questions.
+  // false = same fixed order for everyone (order in questions.js)
+  randomizeOrder: false,
+
+  // only use these question ids, [] = all
   activeQuestions: [],
 
-  // "AI is thinking" animation before each answer, then the answer is typed out.
-  // Same for every question, so the delay never hints at whether an answer is right.
-  thinkingMs: 1500,      // how long the thinking dots show (ms)
-  typingMsPerChar: 25,   // typing speed (ms per character); 0 = show the answer at once
+  // thinking dots + typing, same for every question
+  thinkingMs: 2500,      // ms
+  typingMsPerChar: 25,   // ms per character, 0 = no typing
 
-  // Hovers on a model shorter than this are logged but not counted as "looked at".
+  // hovers shorter than this are logged as "short" and not counted
   hoverThresholdMs: 400
 };
 
-/* The four groups: [condition, question set] for block 1 and block 2.
-   "baseline" = without confidence score, "confidence" = with confidence score. */
-const GROUPS = {
-  P1: [["baseline", "A"], ["confidence", "B"]],
-  P2: [["baseline", "B"], ["confidence", "A"]],
-  P3: [["confidence", "A"], ["baseline", "B"]],
-  P4: [["confidence", "B"], ["baseline", "A"]]
+// the 4 orders: [condition, set] for part 1 and part 2 (stored in the "order" column of the csv files)
+const ORDERS = {
+  "1": [["baseline", "A"], ["confidence", "B"]],
+  "2": [["baseline", "B"], ["confidence", "A"]],
+  "3": [["confidence", "A"], ["baseline", "B"]],
+  "4": [["confidence", "B"], ["baseline", "A"]]
 };
 
-/* --------------------------------------------------------------------------
-   TEXTS
-   -------------------------------------------------------------------------- */
+// ---------- texts ----------
 const TEXTS = {
   consent: `
     <p>You are invited to take part in a study by <strong>${STUDY.researcher}</strong> for a master’s thesis at the
@@ -82,42 +71,39 @@ const TEXTS = {
     <p>Participation is voluntary. You can stop at any moment without giving a reason, and you can ask for your data to
     be removed until it has been analysed. Questions? Contact ${STUDY.contactEmail}.</p>`,
 
-  // One checkbox for consent (stored as item "c1" in Pxxx_responses.csv).
   consentChecks: [
     "I have read the information above, I am 18 years or older, and I voluntarily agree to take part and to my anonymous data being used for this research."
   ],
 
-  // Instructions before a block WITHOUT confidence score.
+  // instructions without score
   introBase: `
       <p>You will see a series of questions about news and politics. For each one, an AI assistant gives an answer.</p>
       <ul>
         <li><strong>Accept</strong> the answer if you think it is correct.</li>
         <li><strong>Decline</strong> the answer if you think it is wrong.</li>
       </ul>
-      <p>Answer as you would in daily life. There is no time limit, but please don’t look anything up elsewhere.</p>`,
+      <p>There is no time limit.</p>`,
 
-  // Instructions before a block WITH confidence score.
+  // instructions with score
   introConf: `
       <p>You will see a series of questions about news and politics. For each one, an AI assistant gives an answer.</p>
-      <p>In this part, every answer comes with a <strong>confidence score</strong>. Five different AI models were each
-      asked the same question ${STUDY.answersPerModel} times. The score shows how many of all these answers agree with the
-      answer shown. Click <strong>Show details</strong> to see the answers per model, and point at a model to read
-      everything it answered.</p>
+      <p>In this part, every answer comes with a <strong>confidence score</strong>. Click <strong>Show details</strong>
+      to see the answers per model, and click on a model to read everything it answered.</p>
       <ul>
         <li><strong>Accept</strong> the answer if you think it is correct.</li>
         <li><strong>Decline</strong> the answer if you think it is wrong.</li>
       </ul>
-      <p>Answer as you would in daily life. There is no time limit, but please don’t look anything up elsewhere.</p>`,
+      <p>There is no time limit.</p>`,
 
-  // Shown after block 1.
+  // break screen
   breakScreen: `
-      <p>You have finished part 1. Thank you!</p>
+      <p>You have finished Part 1. Thank you!</p>
       <p><strong>Please go back to the questionnaire now</strong> and leave this window open.
-      When the questionnaire tells you to, come back here and continue with part 2.</p>`,
+      When the researcher tells you to, come back here and continue with Part 2.</p>`,
 
-  // Shown after block 2 (when showDebrief is false).
+  // end screen
   endScreen: `
-      <p>You have finished part 2. Thank you!</p>
+      <p>You have finished Part 2. Thank you!</p>
       <p><strong>Please go back to the questionnaire</strong> to complete the last questions.</p>`,
 
   debrief: `
