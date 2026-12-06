@@ -22,7 +22,7 @@ const STUDY = {
 
   // BETA: true = everyone sees the researcher panel (for demos). Set to false for real participants!
   // (with false you can still see it with ?debug=1)
-  beta: true,
+  beta: false,
 
   // consent/debrief are in Qualtrics, true = also show them here
   showConsent: false,
