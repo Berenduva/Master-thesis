@@ -98,8 +98,8 @@ const TEXTS = {
   // break screen
   breakScreen: `
       <p>You have finished Part 1. Thank you!</p>
-      <p><strong>Please go back to the questionnaire now</strong> and leave this window open.
-      When the researcher tells you to, come back here and continue with Part 2.</p>`,
+      <p><strong>Please let the researcher know that you have finished.</strong> Then go back to the questionnaire
+      and leave this window open. When the researcher tells you to, come back here and continue with Part 2.</p>`,
 
   // end screen
   endScreen: `
