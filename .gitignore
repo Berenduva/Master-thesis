@@ -1,5 +1,6 @@
 # Participant data — never commit this to GitHub
 data/
+data_*/
 
 # Python
 __pycache__/
